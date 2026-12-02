@@ -1,20 +1,32 @@
-<div class="flex items-start max-md:flex-col">
-    <div class="me-10 w-full pb-4 md:w-[220px]">
-        <flux:navlist aria-label="{{ __('Settings') }}">
-            <flux:navlist.item :href="route('profile.edit')" wire:navigate>{{ __('Profile') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('security.edit')" wire:navigate>{{ __('Security') }}</flux:navlist.item>
-            <flux:navlist.item :href="route('appearance.edit')" wire:navigate>{{ __('Appearance') }}</flux:navlist.item>
-        </flux:navlist>
-    </div>
+@php
+    $links = [
+        ['profile.edit', 'user-circle', __('Profile')],
+        ['security.edit', 'shield-check', __('Security')],
+        ['appearance.edit', 'paint-brush', __('Appearance')],
+    ];
+@endphp
 
-    <flux:separator class="md:hidden" />
+<div class="grid items-start gap-5 lg:grid-cols-[15rem_minmax(0,1fr)]">
+    <x-card class="!p-3" aria-label="{{ __('Settings') }}">
+        <nav class="flex gap-1 overflow-x-auto lg:flex-col">
+            @foreach ($links as [$route, $icon, $label])
+                <a href="{{ route($route) }}" wire:navigate @class([
+                    'flex shrink-0 items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-medium transition',
+                    'brand-gradient text-white shadow-md shadow-cyan-500/20' => request()->routeIs($route),
+                    'text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-white/5' => ! request()->routeIs($route),
+                ]) @if (request()->routeIs($route)) aria-current="page" @endif>
+                    <flux:icon :name="$icon" variant="outline" class="size-5" />{{ $label }}
+                </a>
+            @endforeach
+        </nav>
+    </x-card>
 
-    <div class="flex-1 self-stretch max-md:pt-6">
-        <flux:heading>{{ $heading ?? '' }}</flux:heading>
-        <flux:subheading>{{ $subheading ?? '' }}</flux:subheading>
+    <x-card :delay="60">
+        <h2 class="text-lg font-semibold tracking-tight">{{ $heading ?? '' }}</h2>
+        <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ $subheading ?? '' }}</p>
 
-        <div class="mt-5 w-full max-w-lg">
+        <div class="mt-5 w-full max-w-xl">
             {{ $slot }}
         </div>
-    </div>
+    </x-card>
 </div>

@@ -8,6 +8,8 @@ use App\Concerns\ProfileValidationRules;
 use App\Enums\TeamRole;
 use App\Livewire\Concerns\InteractsWithInstitution;
 use App\Models\Membership;
+use App\Support\Reporting;
+use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
@@ -38,6 +40,36 @@ new #[Title('Attendants')] class extends Component {
             ->with('user')
             ->get()
             ->sortBy(fn (Membership $membership) => Str::lower($membership->user->name));
+    }
+
+    /**
+     * Each attendant's games today and when they last played, for the cards.
+     *
+     * @return array<int, array{today: int, last: CarbonImmutable|null}>
+     */
+    #[Computed]
+    public function activity(): array
+    {
+        $today = Reporting::today();
+
+        $todayGames = Reporting::selectTotals(Reporting::between($this->institution->gameRecords()->getQuery(), 'local_timestamp', $today, $today))
+            ->addSelect('attendant_id')
+            ->groupBy('attendant_id')
+            ->toBase()
+            ->pluck('games', 'attendant_id');
+
+        $last = $this->institution->gameRecords()->getQuery()
+            ->selectRaw('attendant_id, max(local_timestamp) as last_played')
+            ->groupBy('attendant_id')
+            ->toBase()
+            ->pluck('last_played', 'attendant_id');
+
+        return $this->attendants->mapWithKeys(fn (Membership $membership) => [
+            $membership->user_id => [
+                'today' => (int) ($todayGames[$membership->user_id] ?? 0),
+                'last' => isset($last[$membership->user_id]) ? CarbonImmutable::parse($last[$membership->user_id], 'UTC') : null,
+            ],
+        ])->all();
     }
 
     public function startCreate(): void
@@ -151,60 +183,73 @@ new #[Title('Attendants')] class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <flux:heading size="xl">{{ __('Attendants') }}</flux:heading>
-            <flux:subheading>{{ __('Attendants sign in to the mobile app to start games.') }}</flux:subheading>
-        </div>
-        <flux:button variant="primary" icon="plus" wire:click="startCreate" data-test="add-attendant">{{ __('Add attendant') }}</flux:button>
+<div class="flex flex-col gap-5">
+    <x-page-header :eyebrow="$this->institution->name" :title="__('Attendants')" :subtitle="__('People who sign in to the mobile app to start games.')" icon="user-group">
+        <flux:button variant="primary" icon="user-plus" wire:click="startCreate" data-test="add-attendant">{{ __('Add attendant') }}</flux:button>
+    </x-page-header>
+
+    <div class="grid gap-4 sm:grid-cols-3">
+        <x-stat-card :label="__('Attendants')" :value="$this->attendants->count()" icon="user-group" tone="emerald" :delay="40" :hint="__(':count active', ['count' => $this->attendants->where('is_active', true)->count()])" />
+        <x-stat-card :label="__('Played today')" :value="collect($this->activity)->filter(fn ($a) => $a['today'] > 0)->count()" icon="play-circle" tone="cyan" :delay="80" :hint="__('Attendants with a game today')" />
+        <x-stat-card :label="__('Games today')" :value="collect($this->activity)->sum('today')" icon="chart-bar" tone="blue" :delay="120" />
     </div>
 
-    <div class="overflow-x-auto">
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Name') }}</flux:table.column>
-                <flux:table.column>{{ __('Email') }}</flux:table.column>
-                <flux:table.column>{{ __('Status') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
-            <flux:table.rows>
-                @foreach ($this->attendants as $membership)
-                    @php($manageable = $membership->accountBelongsOnlyToThisInstitution())
-                    <flux:table.row :key="'membership-'.$membership->id">
-                        <flux:table.cell>{{ $membership->user->name }}</flux:table.cell>
-                        <flux:table.cell>{{ $membership->user->email }}</flux:table.cell>
-                        <flux:table.cell>
-                            <flux:badge size="sm" :color="$membership->is_active ? 'green' : 'zinc'">
-                                {{ $membership->is_active ? __('Active') : __('Deactivated') }}
-                            </flux:badge>
-                        </flux:table.cell>
-                        <flux:table.cell>
-                            <div class="flex flex-wrap justify-end gap-2">
-                                @if ($manageable)
-                                    <flux:button size="sm" variant="ghost" icon="pencil" wire:click="startEdit({{ $membership->id }})">{{ __('Edit') }}</flux:button>
-                                    <flux:button size="sm" variant="ghost" icon="key" wire:click="startPassword({{ $membership->id }})">{{ __('Set password') }}</flux:button>
-                                @else
-                                    <flux:badge size="sm" color="blue">{{ __('Shared account') }}</flux:badge>
-                                @endif
-
-                                @if ($membership->is_active)
-                                    <flux:button size="sm" variant="danger" wire:click="setActive({{ $membership->id }}, false)" wire:confirm="{{ __('Deactivate this attendant? They lose app access.') }}">{{ __('Deactivate') }}</flux:button>
-                                @else
-                                    <flux:button size="sm" wire:click="setActive({{ $membership->id }}, true)">{{ __('Reactivate') }}</flux:button>
-                                @endif
+    @if ($this->attendants->isEmpty())
+        <x-card :delay="80" class="flex flex-col items-center gap-3 py-12 text-center">
+            <span class="brand-gradient flex size-16 items-center justify-center rounded-3xl text-white"><flux:icon name="user-plus" class="size-8" /></span>
+            <p class="text-lg font-semibold">{{ __('No attendants yet') }}</p>
+            <p class="max-w-sm text-sm text-zinc-500">{{ __('Add the people who run your tables. They sign in to the mobile app with the email and password you set.') }}</p>
+            <flux:button variant="primary" icon="user-plus" wire:click="startCreate">{{ __('Add attendant') }}</flux:button>
+        </x-card>
+    @else
+        <div class="grid gap-5 sm:grid-cols-2 2xl:grid-cols-3">
+            @foreach ($this->attendants as $membership)
+                @php
+                    $manageable = $membership->accountBelongsOnlyToThisInstitution();
+                    $info = $this->activity[$membership->user_id];
+                @endphp
+                <x-card :delay="60 + $loop->index * 40" wire:key="membership-{{ $membership->id }}" @class(['opacity-75' => ! $membership->is_active])>
+                    <div class="flex items-start gap-4">
+                        <x-avatar :name="$membership->user->name" class="size-14 text-base" />
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate text-lg font-semibold">{{ $membership->user->name }}</p>
+                            <p class="truncate text-sm text-zinc-500">{{ $membership->user->email }}</p>
+                            <div class="mt-2 flex flex-wrap gap-1.5">
+                                <x-chip :tone="$membership->is_active ? 'green' : 'zinc'">{{ $membership->is_active ? __('Active') : __('Deactivated') }}</x-chip>
+                                @unless ($manageable)
+                                    <x-chip tone="blue" :dot="false">{{ __('Shared account') }}</x-chip>
+                                @endunless
                             </div>
-                        </flux:table.cell>
-                    </flux:table.row>
-                @endforeach
-            </flux:table.rows>
-        </flux:table>
+                        </div>
+                    </div>
 
-        @if ($this->attendants->isEmpty())
-            <flux:text class="py-6 text-center">{{ __('No attendants yet.') }}</flux:text>
-        @endif
-    </div>
+                    <dl class="mt-5 grid grid-cols-2 gap-3 rounded-2xl bg-zinc-50 p-3 dark:bg-white/5">
+                        <div>
+                            <dt class="text-xs text-zinc-500">{{ __('Games today') }}</dt>
+                            <dd class="text-2xl font-bold tabular-nums">{{ $info['today'] }}</dd>
+                        </div>
+                        <div>
+                            <dt class="text-xs text-zinc-500">{{ __('Last game') }}</dt>
+                            <dd class="mt-1 text-sm font-semibold">{{ $info['last'] ? Reporting::dateTime($info['last']) : __('None yet') }}</dd>
+                        </div>
+                    </dl>
 
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        @if ($manageable)
+                            <flux:button size="sm" icon="pencil" wire:click="startEdit({{ $membership->id }})">{{ __('Edit') }}</flux:button>
+                            <flux:button size="sm" icon="key" wire:click="startPassword({{ $membership->id }})">{{ __('Set password') }}</flux:button>
+                        @endif
+
+                        @if ($membership->is_active)
+                            <flux:button size="sm" variant="danger" class="ms-auto" wire:click="setActive({{ $membership->id }}, false)" wire:confirm="{{ __('Deactivate this attendant? They lose app access.') }}">{{ __('Deactivate') }}</flux:button>
+                        @else
+                            <flux:button size="sm" variant="primary" class="ms-auto" wire:click="setActive({{ $membership->id }}, true)">{{ __('Reactivate') }}</flux:button>
+                        @endif
+                    </div>
+                </x-card>
+            @endforeach
+        </div>
+    @endif
     <flux:modal wire:model.self="showCreate" class="w-full max-w-lg">
         <form wire:submit="create" class="space-y-5">
             <flux:heading size="lg">{{ __('Add attendant') }}</flux:heading>

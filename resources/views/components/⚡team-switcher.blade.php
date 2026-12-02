@@ -32,12 +32,15 @@ new class extends Component {
     @php($current = $this->institutions->firstWhere('id', auth()->user()->current_team_id) ?? $this->institutions->first())
 
     @if ($this->institutions->count() > 1)
-        <flux:dropdown position="bottom" align="start">
-            <flux:button variant="ghost" class="group w-full justify-start in-data-flux-sidebar-collapsed-desktop:justify-center" data-test="team-switcher-trigger">
-                <flux:icon name="users" class="hidden size-4 in-data-flux-sidebar-collapsed-desktop:block" />
-                <span class="truncate font-semibold in-data-flux-sidebar-collapsed-desktop:hidden">{{ $current->name }}</span>
-                <flux:icon name="chevrons-up-down" variant="micro" class="ms-auto size-4 in-data-flux-sidebar-collapsed-desktop:hidden" />
-            </flux:button>
+        <flux:dropdown position="bottom" align="start" class="w-full">
+            <button type="button" class="flex w-full items-center gap-3 rounded-xl p-2 text-start transition hover:bg-white/5" data-test="team-switcher-trigger">
+                <span class="brand-gradient flex size-9 shrink-0 items-center justify-center rounded-xl text-white"><flux:icon name="building-storefront" class="size-5" /></span>
+                <span class="grid min-w-0 flex-1 leading-tight">
+                    <span class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-zinc-500">{{ __('Institution') }}</span>
+                    <span class="truncate text-sm font-semibold text-white">{{ $current->name }}</span>
+                </span>
+                <flux:icon name="chevrons-up-down" variant="micro" class="size-4 text-zinc-400" />
+            </button>
 
             <flux:menu class="min-w-56">
                 <flux:menu.heading>{{ __('Institutions') }}</flux:menu.heading>
@@ -55,6 +58,12 @@ new class extends Component {
             </flux:menu>
         </flux:dropdown>
     @elseif ($current)
-        <flux:heading class="truncate px-2 in-data-flux-sidebar-collapsed-desktop:hidden">{{ $current->name }}</flux:heading>
+        <div class="flex items-center gap-3 p-2">
+            <span class="brand-gradient flex size-9 shrink-0 items-center justify-center rounded-xl text-white"><flux:icon name="building-storefront" class="size-5" /></span>
+            <span class="grid min-w-0 leading-tight">
+                <span class="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-zinc-500">{{ __('Institution') }}</span>
+                <span class="truncate text-sm font-semibold text-white">{{ $current->name }}</span>
+            </span>
+        </div>
     @endif
 </div>

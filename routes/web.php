@@ -31,6 +31,7 @@ Route::prefix('{current_team}')
         Route::livewire('attendants', 'pages::director.attendants')->name('institution.attendants');
         Route::livewire('games', 'pages::director.games')->name('institution.games');
         Route::livewire('shifts', 'pages::director.shifts')->name('institution.shifts');
+        Route::livewire('tables', 'pages::director.tables')->name('institution.tables');
     });
 
 require __DIR__.'/settings.php';

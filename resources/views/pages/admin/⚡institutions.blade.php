@@ -85,72 +85,74 @@ new #[Title('Institutions')] class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-8">
-    <div>
-        <flux:heading size="xl">{{ __('Institutions') }}</flux:heading>
-        <flux:subheading>{{ __('A suspended institution has no app or dashboard access. Its data is kept.') }}</flux:subheading>
-    </div>
+<div class="flex flex-col gap-5">
+    <x-page-header :eyebrow="__('System administrator')" :title="__('Institutions')" :subtitle="__('A suspended institution has no app or dashboard access. Its data is kept.')" icon="building-storefront" />
 
-    <div class="overflow-x-auto">
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Institution') }}</flux:table.column>
-                <flux:table.column>{{ __('Status') }}</flux:table.column>
-                <flux:table.column>{{ __('Directors') }}</flux:table.column>
-                <flux:table.column>{{ __('Attendants') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
-            <flux:table.rows>
-                @foreach ($this->institutions as $row)
-                    <flux:table.row :key="'institution-'.$row['team']->id">
-                        <flux:table.cell>
-                            <flux:link :href="route('admin.institutions.show', $row['team']->id)" wire:navigate>{{ $row['team']->name }}</flux:link>
-                        </flux:table.cell>
-                        <flux:table.cell>
-                            <flux:badge size="sm" :color="$row['team']->trashed() ? 'red' : 'green'">{{ $row['team']->trashed() ? __('Suspended') : __('Active') }}</flux:badge>
-                        </flux:table.cell>
-                        <flux:table.cell>{{ $row['directors'] }}</flux:table.cell>
-                        <flux:table.cell>{{ $row['attendants'] }}</flux:table.cell>
-                        <flux:table.cell>
-                            <div class="flex justify-end">
-                                @if ($row['team']->trashed())
-                                    <flux:button size="sm" wire:click="restore({{ $row['team']->id }})">{{ __('Restore') }}</flux:button>
-                                @else
-                                    <flux:button size="sm" variant="danger" wire:click="suspend({{ $row['team']->id }})" wire:confirm="{{ __('Suspend this institution? Nobody in it can use the app or dashboard until you restore it.') }}">{{ __('Suspend') }}</flux:button>
-                                @endif
-                            </div>
-                        </flux:table.cell>
-                    </flux:table.row>
-                @endforeach
-            </flux:table.rows>
-        </flux:table>
-        @if ($this->institutions->isEmpty())
-            <flux:text class="py-6 text-center">{{ __('No institutions yet.') }}</flux:text>
-        @endif
-    </div>
+    <div class="grid gap-5 xl:grid-cols-12">
+        <div class="grid gap-5 sm:grid-cols-2 xl:col-span-8 xl:content-start">
+            @forelse ($this->institutions as $row)
+                <x-card :delay="40 + $loop->index * 40" wire:key="institution-{{ $row['team']->id }}" @class(['opacity-75' => $row['team']->trashed()])>
+                    <div class="flex items-start gap-4">
+                        <x-avatar :name="$row['team']->name" class="size-14 text-base" />
+                        <div class="min-w-0 flex-1">
+                            <a href="{{ route('admin.institutions.show', $row['team']->id) }}" wire:navigate class="block truncate text-lg font-semibold hover:text-brand-emerald">{{ $row['team']->name }}</a>
+                            <p class="truncate text-sm text-zinc-500">{{ $row['team']->slug }}</p>
+                            <x-chip :tone="$row['team']->trashed() ? 'red' : 'green'" class="mt-2">{{ $row['team']->trashed() ? __('Suspended') : __('Active') }}</x-chip>
+                        </div>
+                    </div>
 
-    <flux:separator />
+                    <dl class="mt-5 grid grid-cols-3 gap-2 rounded-2xl bg-zinc-50 p-3 text-center dark:bg-white/5">
+                        <div><dt class="text-xs text-zinc-500">{{ __('Directors') }}</dt><dd class="text-xl font-bold tabular-nums">{{ $row['directors'] }}</dd></div>
+                        <div><dt class="text-xs text-zinc-500">{{ __('Attendants') }}</dt><dd class="text-xl font-bold tabular-nums">{{ $row['attendants'] }}</dd></div>
+                        <div><dt class="text-xs text-zinc-500">{{ __('Games today') }}</dt><dd class="text-xl font-bold tabular-nums">{{ $row['today'] }}</dd></div>
+                    </dl>
+                    <p class="mt-3 flex items-center justify-between text-xs text-zinc-500">
+                        <span>{{ __(':count games in total', ['count' => number_format($row['games'])]) }}</span>
+                        <span>{{ __('Last upload :time', ['time' => \App\Support\Reporting::dateTime($row['last_upload'])]) }}</span>
+                    </p>
 
-    <form wire:submit="create" class="flex max-w-lg flex-col gap-5">
-        <flux:heading size="lg">{{ __('New institution') }}</flux:heading>
-        <flux:input wire:model="institutionName" :label="__('Institution name')" required />
-
-        <flux:heading>{{ __('Its director') }}</flux:heading>
-        <flux:checkbox wire:model.live="useExistingAccount" :label="__('The director has an existing account')" :description="__('They keep their name and password.')" />
-
-        @unless ($useExistingAccount)
-            <flux:input wire:model="name" :label="__('Director name')" required autocomplete="off" />
-        @endunless
-
-        <flux:input wire:model="email" type="email" :label="__('Director email')" required autocomplete="off" />
-
-        @unless ($useExistingAccount)
-            <flux:input wire:model="password" type="password" :label="__('Password')" required autocomplete="new-password" viewable />
-            <flux:input wire:model="password_confirmation" type="password" :label="__('Confirm password')" required autocomplete="new-password" viewable />
-        @endunless
-
-        <div>
-            <flux:button type="submit" variant="primary" data-test="create-institution">{{ __('Create institution') }}</flux:button>
+                    <div class="mt-4 flex flex-wrap gap-2">
+                        <flux:button size="sm" icon="arrow-top-right-on-square" :href="route('admin.institutions.show', $row['team']->id)" wire:navigate>{{ __('Open') }}</flux:button>
+                        @if ($row['team']->trashed())
+                            <flux:button size="sm" variant="primary" class="ms-auto" wire:click="restore({{ $row['team']->id }})">{{ __('Restore') }}</flux:button>
+                        @else
+                            <flux:button size="sm" variant="danger" class="ms-auto" wire:click="suspend({{ $row['team']->id }})" wire:confirm="{{ __('Suspend this institution? Nobody in it can use the app or dashboard until you restore it.') }}">{{ __('Suspend') }}</flux:button>
+                        @endif
+                    </div>
+                </x-card>
+            @empty
+                <x-card class="flex flex-col items-center gap-3 py-12 text-center sm:col-span-2">
+                    <span class="brand-gradient flex size-16 items-center justify-center rounded-3xl text-white"><flux:icon name="building-storefront" class="size-8" /></span>
+                    <p class="text-lg font-semibold">{{ __('No institutions yet.') }}</p>
+                    <p class="max-w-sm text-sm text-zinc-500">{{ __('Create the first one with the form. Its director can then add attendants.') }}</p>
+                </x-card>
+            @endforelse
         </div>
-    </form>
+
+        <x-card :title="__('New institution')" :subtitle="__('Create it together with its director')" :delay="80" class="xl:col-span-4 xl:sticky xl:top-5 xl:self-start">
+            <form wire:submit="create" class="flex flex-col gap-4">
+                <flux:input wire:model="institutionName" :label="__('Institution name')" required />
+
+                <div class="rounded-2xl bg-zinc-50 p-4 dark:bg-white/5">
+                    <p class="mb-3 text-sm font-semibold">{{ __('Its director') }}</p>
+                    <div class="flex flex-col gap-4">
+                        <flux:checkbox wire:model.live="useExistingAccount" :label="__('The director has an existing account')" :description="__('They keep their name and password.')" />
+
+                        @unless ($useExistingAccount)
+                            <flux:input wire:model="name" :label="__('Director name')" required autocomplete="off" />
+                        @endunless
+
+                        <flux:input wire:model="email" type="email" :label="__('Director email')" required autocomplete="off" />
+
+                        @unless ($useExistingAccount)
+                            <flux:input wire:model="password" type="password" :label="__('Password')" required autocomplete="new-password" viewable />
+                            <flux:input wire:model="password_confirmation" type="password" :label="__('Confirm password')" required autocomplete="new-password" viewable />
+                        @endunless
+                    </div>
+                </div>
+
+                <flux:button type="submit" variant="primary" icon="plus" class="w-full" data-test="create-institution">{{ __('Create institution') }}</flux:button>
+            </form>
+        </x-card>
+    </div>
 </div>

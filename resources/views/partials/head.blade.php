@@ -12,4 +12,7 @@
 @fonts
 
 @vite(['resources/css/app.css', 'resources/js/app.js'])
+{{-- Light is the default look; a person's own choice (stored by Flux) wins. --}}
+<script>try { if (! localStorage.getItem('flux.appearance')) { localStorage.setItem('flux.appearance', 'light'); } } catch (e) {}</script>
+<meta name="theme-color" content="#0f172a">
 @fluxAppearance

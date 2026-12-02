@@ -92,6 +92,14 @@ class Team extends Model
     }
 
     /**
+     * @return HasMany<PoolTable, $this>
+     */
+    public function poolTables(): HasMany
+    {
+        return $this->hasMany(PoolTable::class, 'institution_id');
+    }
+
+    /**
      * Institutions are the non-personal teams.
      *
      * @param  Builder<Team>  $query

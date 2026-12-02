@@ -39,9 +39,14 @@ class ApiException extends Exception implements ShouldntReport
         return new self('no_institution', 'This account has no active institution.', 403);
     }
 
-    public static function forbiddenInstitution(): self
+    public static function forbiddenInstitution(string $message = 'You cannot upload data for this institution.'): self
     {
-        return new self('forbidden_institution', 'You cannot upload data for this institution.', 403);
+        return new self('forbidden_institution', $message, 403);
+    }
+
+    public static function pairingKeyNotRegistered(): self
+    {
+        return new self('pairing_key_not_registered', 'This table has no pairing key registered on the server yet.', 404);
     }
 
     public function render(): JsonResponse

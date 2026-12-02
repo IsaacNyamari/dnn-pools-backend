@@ -7,6 +7,7 @@ use App\Models\Shift;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Shared figures of the web dashboards. As in the app, only "used" records are games;
@@ -107,6 +108,152 @@ class Reporting
     public static function delaySeconds(GameRecord $record): int
     {
         return (int) max(0, $record->local_timestamp->diffInSeconds($record->created_at, false));
+    }
+
+    /**
+     * Add the display-time-zone day of a UTC timestamp, as column "day_key", to a query.
+     *
+     * @template TQuery of Builder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    private static function selectLocalDay(Builder $query): Builder
+    {
+        $offset = self::offsetSeconds();
+
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => $query->selectRaw("date(local_timestamp, ? || ' seconds') as day_key", [sprintf('%+d', $offset)]),
+            'pgsql' => $query->selectRaw("((local_timestamp + (? * interval '1 second'))::date) as day_key", [$offset]),
+            default => $query->selectRaw('DATE(DATE_ADD(local_timestamp, INTERVAL ? SECOND)) as day_key', [$offset]),
+        };
+    }
+
+    /**
+     * Add the display-time-zone hour (0 to 23) of a UTC timestamp, as column "hour_key", to a query.
+     *
+     * @template TQuery of Builder
+     *
+     * @param  TQuery  $query
+     * @return TQuery
+     */
+    private static function selectLocalHour(Builder $query): Builder
+    {
+        $offset = self::offsetSeconds();
+
+        return match (DB::connection()->getDriverName()) {
+            'sqlite' => $query->selectRaw("CAST(strftime('%H', local_timestamp, ? || ' seconds') AS INTEGER) as hour_key", [sprintf('%+d', $offset)]),
+            'pgsql' => $query->selectRaw("EXTRACT(HOUR FROM (local_timestamp + (? * interval '1 second'))) as hour_key", [$offset]),
+            default => $query->selectRaw('HOUR(DATE_ADD(local_timestamp, INTERVAL ? SECOND)) as hour_key', [$offset]),
+        };
+    }
+
+    /**
+     * The display time zone's current offset from UTC. Exact for zones without daylight saving.
+     */
+    private static function offsetSeconds(): int
+    {
+        return (int) CarbonImmutable::now(config('pool.timezone'))->getOffset();
+    }
+
+    /**
+     * Totals for each of the last $days days in the display time zone, oldest first. Days
+     * without games are present with zeros, so charts have no gaps.
+     *
+     * @param  Builder<GameRecord>  $query
+     * @return array{dates: array<int, string>, labels: array<int, string>, games: array<int, int>, cash: array<int, int>, mpesa: array<int, int>, bad: array<int, int>}
+     */
+    public static function dailySeries(Builder $query, int $days = 14): array
+    {
+        $end = self::day(self::today());
+        $start = $end->subDays($days - 1);
+
+        $rows = self::selectLocalDay(self::selectTotals(self::between($query, 'local_timestamp', $start->toDateString(), $end->toDateString())))
+            ->groupBy('day_key')
+            ->toBase()
+            ->get()
+            ->keyBy(fn ($row) => (string) $row->day_key);
+
+        $series = ['dates' => [], 'labels' => [], 'games' => [], 'cash' => [], 'mpesa' => [], 'bad' => []];
+
+        for ($i = 0; $i < $days; $i++) {
+            $day = $start->addDays($i);
+            $row = $rows->get($day->toDateString());
+
+            $series['dates'][] = $day->toDateString();
+            $series['labels'][] = $day->format('d M');
+            $series['games'][] = (int) ($row->games ?? 0);
+            $series['cash'][] = (int) ($row->cash ?? 0);
+            $series['mpesa'][] = (int) ($row->mpesa ?? 0);
+            $series['bad'][] = (int) ($row->failed ?? 0) + (int) ($row->expired ?? 0);
+        }
+
+        return $series;
+    }
+
+    /**
+     * Games for each hour of the day (0 to 23) in the display time zone.
+     *
+     * @param  Builder<GameRecord>  $query
+     * @return array{labels: array<int, string>, cash: array<int, int>, mpesa: array<int, int>, games: array<int, int>}
+     */
+    public static function hourlySeries(Builder $query): array
+    {
+        $rows = self::selectLocalHour(self::selectTotals($query))
+            ->groupBy('hour_key')
+            ->toBase()
+            ->get()
+            ->keyBy(fn ($row) => (int) $row->hour_key);
+
+        $series = ['labels' => [], 'cash' => [], 'mpesa' => [], 'games' => []];
+
+        foreach (range(0, 23) as $hour) {
+            $row = $rows->get($hour);
+            $series['labels'][] = sprintf('%02d', $hour);
+            $series['cash'][] = (int) ($row->cash ?? 0);
+            $series['mpesa'][] = (int) ($row->mpesa ?? 0);
+            $series['games'][] = (int) ($row->games ?? 0);
+        }
+
+        return $series;
+    }
+
+    /**
+     * Games for each day of one month, keyed by date. $monthStart is the first day of the month.
+     *
+     * @param  Builder<GameRecord>  $query
+     * @return array<string, int>
+     */
+    public static function monthCounts(Builder $query, CarbonImmutable $monthStart): array
+    {
+        return self::selectLocalDay(self::selectTotals(self::between($query, 'local_timestamp', $monthStart->toDateString(), $monthStart->endOfMonth()->toDateString())))
+            ->groupBy('day_key')
+            ->toBase()
+            ->get()
+            ->mapWithKeys(fn ($row) => [(string) $row->day_key => (int) $row->games])
+            ->filter()
+            ->all();
+    }
+
+    /**
+     * The share of games that worked, among those that were decided (used, failed or expired).
+     * Null when nothing was decided yet.
+     *
+     * @param  array{games: int, failed: int, expired: int}  $totals
+     */
+    public static function successRate(array $totals): ?int
+    {
+        $decided = $totals['games'] + $totals['failed'] + $totals['expired'];
+
+        return $decided > 0 ? (int) round($totals['games'] / $decided * 100) : null;
+    }
+
+    /**
+     * The percentage change from $before to $now. Null when there is nothing to compare with.
+     */
+    public static function change(int $now, int $before): ?int
+    {
+        return $before > 0 ? (int) round(($now - $before) / $before * 100) : null;
     }
 
     /**

@@ -11,31 +11,42 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Brand colours come from the logo: the emerald, cyan and blue of its ring, and the deep navy of the
+ * 8-ball. The grey scale is tinted with that navy, so every surface feels part of the same palette.
+ */
 @theme {
     --font-sans: 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
 
-    --color-zinc-50: #fafafa;
-    --color-zinc-100: #f5f5f5;
-    --color-zinc-200: #e5e5e5;
-    --color-zinc-300: #d4d4d4;
-    --color-zinc-400: #a3a3a3;
-    --color-zinc-500: #737373;
-    --color-zinc-600: #525252;
-    --color-zinc-700: #404040;
-    --color-zinc-800: #262626;
-    --color-zinc-900: #171717;
-    --color-zinc-950: #0a0a0a;
+    --color-brand-emerald: #10b981;
+    --color-brand-cyan: #06b6d4;
+    --color-brand-blue: #3b82f6;
+    --color-brand-navy: #0f172a;
+    --color-brand-ink: #020617;
 
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
-    --color-accent-foreground: var(--color-white);
+    --color-zinc-50: #f6f9fc;
+    --color-zinc-100: #eaf1f7;
+    --color-zinc-200: #d9e4ee;
+    --color-zinc-300: #bccbdb;
+    --color-zinc-400: #8fa3b8;
+    --color-zinc-500: #64788f;
+    --color-zinc-600: #475a70;
+    --color-zinc-700: #334155;
+    --color-zinc-800: #1e293b;
+    --color-zinc-900: #0f172a;
+    --color-zinc-950: #020617;
+
+    /* Buttons and focus rings. Light surfaces use a deeper emerald so white text stays readable. */
+    --color-accent: #047857;
+    --color-accent-content: #047857;
+    --color-accent-foreground: #ffffff;
 }
 
 @layer theme {
     .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
+        --color-accent: #10b981;
+        --color-accent-content: #34d399;
+        --color-accent-foreground: #022c22;
     }
 }
 
@@ -46,7 +57,13 @@
     ::before,
     ::backdrop,
     ::file-selector-button {
-        border-color: var(--color-gray-200, currentColor);
+        border-color: var(--color-zinc-200, currentColor);
+    }
+
+    .dark *,
+    .dark ::after,
+    .dark ::before {
+        border-color: var(--color-zinc-800, currentColor);
     }
 }
 
@@ -64,6 +81,95 @@ select:focus[data-flux-control] {
     @apply outline-hidden ring-2 ring-accent ring-offset-2 ring-offset-accent-foreground;
 }
 
-/* \[:where(&)\]:size-4 {
-    @apply size-4;
-} */
+/* ---------- Page background: soft light with brand glows; deep navy in dark mode ---------- */
+
+.app-bg {
+    background-color: #eaf3f7;
+    background-image:
+        radial-gradient(60rem 38rem at 95% -8%, rgb(6 182 212 / 0.20), transparent 62%),
+        radial-gradient(50rem 40rem at -8% 6%, rgb(16 185 129 / 0.17), transparent 58%),
+        radial-gradient(46rem 34rem at 62% 112%, rgb(59 130 246 / 0.15), transparent 62%);
+    background-attachment: fixed;
+}
+
+.dark .app-bg {
+    background-color: #020617;
+    background-image:
+        radial-gradient(58rem 36rem at 95% -10%, rgb(6 182 212 / 0.16), transparent 62%),
+        radial-gradient(48rem 38rem at -8% 4%, rgb(16 185 129 / 0.13), transparent 58%),
+        radial-gradient(44rem 32rem at 60% 114%, rgb(59 130 246 / 0.12), transparent 62%);
+}
+
+/* The sidebar and the sign-in panel: the 8-ball's navy, with a glow from the ring colours. */
+.brand-panel {
+    background-color: #0f172a;
+    background-image:
+        radial-gradient(22rem 16rem at 110% 0%, rgb(6 182 212 / 0.30), transparent 65%),
+        radial-gradient(20rem 18rem at -20% 105%, rgb(16 185 129 / 0.26), transparent 62%),
+        linear-gradient(180deg, #111c33 0%, #0a1226 55%, #050b1c 100%);
+}
+
+.brand-gradient {
+    background-image: linear-gradient(135deg, #10b981 0%, #06b6d4 55%, #3b82f6 100%);
+}
+
+.brand-gradient-text {
+    background-image: linear-gradient(135deg, #059669 0%, #0891b2 55%, #2563eb 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+}
+
+.dark .brand-gradient-text {
+    background-image: linear-gradient(135deg, #34d399 0%, #22d3ee 55%, #60a5fa 100%);
+}
+
+/* Cards */
+.surface {
+    background-color: rgb(255 255 255 / 0.92);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 12px 32px -16px rgb(15 23 42 / 0.28), 0 0 0 1px rgb(15 23 42 / 0.05);
+    backdrop-filter: blur(10px);
+}
+
+.dark .surface {
+    background-color: rgb(15 23 42 / 0.72);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 36px -18px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(148 163 184 / 0.12);
+}
+
+/* Chart colours, shared by every chart so the same thing is always the same colour. */
+:root {
+    --chart-cash: #10b981;
+    --chart-mpesa: #3b82f6;
+    --chart-cyan: #06b6d4;
+    --chart-bad: #f43f5e;
+    --chart-warn: #f59e0b;
+    --chart-grid: rgb(100 120 143 / 0.18);
+}
+
+.dark {
+    --chart-grid: rgb(148 163 184 / 0.16);
+}
+
+/* Short entrance for charts and cards; skipped for people who prefer less motion. */
+@keyframes rise {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+}
+
+@keyframes grow-up {
+    from { transform: scaleY(0); }
+    to { transform: scaleY(1); }
+}
+
+@keyframes reveal {
+    from { clip-path: inset(0 100% 0 0); }
+    to { clip-path: inset(0 0 0 0); }
+}
+
+.rise { animation: rise 0.45s ease-out both; }
+.grow-up { transform-origin: bottom; animation: grow-up 0.6s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.reveal { animation: reveal 1s ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+    .rise, .grow-up, .reveal { animation: none; }
+}

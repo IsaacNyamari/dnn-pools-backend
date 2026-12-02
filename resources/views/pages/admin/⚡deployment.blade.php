@@ -86,18 +86,14 @@ new #[Title('Deployment')] class extends Component {
     }
 }; ?>
 
-<div class="flex max-w-3xl flex-col gap-6" @if ($pending || $running) wire:poll.10s @endif>
-    <div>
-        <flux:heading size="xl">{{ __('Deployment') }}</flux:heading>
-        <flux:subheading>{{ __('Put the latest code from the main branch on GitHub onto this server.') }}</flux:subheading>
-    </div>
+<div class="flex max-w-4xl flex-col gap-5" @if ($pending || $running) wire:poll.10s @endif>
+    <x-page-header :eyebrow="__('System administrator')" :title="__('Deployment')" :subtitle="__('Put the latest code from the main branch on GitHub onto this server.')" icon="rocket-launch" />
 
-    <div class="grid gap-4 sm:grid-cols-2">
-        <x-stat :label="__('Version on this server')" :value="$commit ?? '—'" />
-        <x-stat :label="__('Cron job')" :value="$cronActive ? __('Running') : __('Not running')"
+    <div class="grid gap-5 sm:grid-cols-2">
+        <x-stat-card :label="__('Version on this server')" :value="$commit ?? '—'" icon="code-bracket" tone="emerald" :delay="40" />
+        <x-stat-card :label="__('Cron job')" :value="$cronActive ? __('Running') : __('Not running')" :icon="$cronActive ? 'check-circle' : 'exclamation-triangle'" :tone="$cronActive ? 'cyan' : 'amber'" :delay="80"
             :hint="$cronSeenAt ? __('Last check :time', ['time' => \App\Support\Reporting::dateTime($cronSeenAt)]) : __('It has never checked in')" />
     </div>
-
     @unless ($cronActive)
         <flux:callout icon="exclamation-triangle" color="amber" data-test="cron-setup">
             <flux:callout.heading>{{ __('Set up the cron job') }}</flux:callout.heading>
@@ -130,7 +126,7 @@ new #[Title('Deployment')] class extends Component {
     @endif
 
     @if ($lastRun && ! $running)
-        <flux:card class="!p-4">
+        <x-card>
             <div class="flex flex-wrap items-center gap-3">
                 <flux:heading>{{ __('Last deployment') }}</flux:heading>
                 <flux:badge size="sm" :color="($lastRun['state'] ?? '') === 'success' ? 'green' : 'red'">
@@ -154,7 +150,7 @@ new #[Title('Deployment')] class extends Component {
                     <pre class="mt-2 max-h-96 overflow-auto rounded-md bg-zinc-100 p-3 text-xs dark:bg-zinc-900">{{ $log }}</pre>
                 </details>
             @endif
-        </flux:card>
+        </x-card>
     @endif
 
     <flux:text size="sm">

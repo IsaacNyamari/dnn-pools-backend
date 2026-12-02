@@ -66,6 +66,13 @@ new class extends Component {
         return Reporting::syncDelay($this->institution->gameRecords()->getQuery());
     }
 
+    /** The last 14 days of this institution. */
+    #[Computed]
+    public function daily(): array
+    {
+        return Reporting::dailySeries($this->institution->gameRecords()->getQuery(), 14);
+    }
+
     #[Computed]
     public function recentGames()
     {
@@ -156,59 +163,131 @@ new class extends Component {
     }
 }; ?>
 
-<div class="flex flex-col gap-8">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-            <flux:link :href="route('admin.institutions.index')" wire:navigate>{{ __('All institutions') }}</flux:link>
-            <flux:heading size="xl" class="mt-1">{{ $this->institution->name }}</flux:heading>
-            <flux:badge size="sm" :color="$this->institution->trashed() ? 'red' : 'green'">{{ $this->institution->trashed() ? __('Suspended') : __('Active') }}</flux:badge>
+@php
+    $institution = $this->institution;
+    $today = $this->today;
+    $all = $this->allTime;
+    $daily = $this->daily;
+    $delay = $this->syncDelay;
+@endphp
+
+<div class="flex flex-col gap-5">
+    <a href="{{ route('admin.institutions.index') }}" wire:navigate class="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-zinc-500 transition hover:text-brand-emerald">
+        <flux:icon name="arrow-left" variant="mini" class="size-4" />{{ __('All institutions') }}
+    </a>
+
+    <section class="brand-panel rise relative overflow-hidden rounded-[1.75rem] p-6 text-white sm:p-8">
+        <img src="{{ asset('logo.svg') }}" alt="" class="pointer-events-none absolute -end-10 -top-10 size-56 opacity-15">
+        <div class="relative flex flex-wrap items-center justify-between gap-5">
+            <div class="flex min-w-0 items-center gap-5">
+                <x-avatar :name="$institution->name" class="size-16 text-xl" />
+                <div class="min-w-0">
+                    <p class="text-xs font-bold uppercase tracking-[0.2em] text-cyan-300/80">{{ __('Institution') }}</p>
+                    <h1 class="truncate text-3xl font-bold tracking-tight">{{ $institution->name }}</h1>
+                    <div class="mt-2 flex flex-wrap items-center gap-2">
+                        <x-chip :tone="$institution->trashed() ? 'red' : 'green'">{{ $institution->trashed() ? __('Suspended') : __('Active') }}</x-chip>
+                        <span class="text-sm text-zinc-400">{{ __('Since :date', ['date' => $institution->created_at->setTimezone(config('pool.timezone'))->format('d M Y')]) }}</span>
+                    </div>
+                </div>
+            </div>
+
+            @if ($institution->trashed())
+                <flux:button variant="primary" icon="arrow-uturn-left" wire:click="restore">{{ __('Restore') }}</flux:button>
+            @else
+                <flux:button variant="danger" icon="pause-circle" wire:click="suspend" wire:confirm="{{ __('Suspend this institution? Nobody in it can use the app or dashboard until you restore it.') }}">{{ __('Suspend') }}</flux:button>
+            @endif
         </div>
+    </section>
 
-        @if ($this->institution->trashed())
-            <flux:button wire:click="restore">{{ __('Restore') }}</flux:button>
-        @else
-            <flux:button variant="danger" wire:click="suspend" wire:confirm="{{ __('Suspend this institution? Nobody in it can use the app or dashboard until you restore it.') }}">{{ __('Suspend') }}</flux:button>
-        @endif
+    <div class="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        <x-stat-card :label="__('Games today')" :value="$today['games']" icon="play-circle" tone="emerald" :delay="40" :spark="$daily['games']"
+            :hint="__('Cash :cash · M-Pesa :mpesa', ['cash' => $today['cash'], 'mpesa' => $today['mpesa']])" />
+        <x-stat-card :label="__('Games all time')" :value="number_format($all['games'])" icon="trophy" tone="amber" :delay="80"
+            :hint="__('Cash :cash · M-Pesa :mpesa', ['cash' => $all['cash'], 'mpesa' => $all['mpesa']])" />
+        <x-stat-card :label="__('Failed / expired')" :value="$all['failed'].' / '.$all['expired']" icon="exclamation-triangle" tone="rose" :delay="120" :hint="__('All time')" />
+        <x-stat-card :label="__('Typical sync delay')" :value="\App\Support\Reporting::duration($delay['median'])" icon="signal" tone="cyan" :delay="160"
+            :hint="__('Worst :max · :count uploads', ['max' => \App\Support\Reporting::duration($delay['max']), 'count' => $delay['count']])" />
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <x-stat :label="__('Games today')" :value="$this->today['games']"
-            :hint="__('Cash :cash · M-Pesa :mpesa', ['cash' => $this->today['cash'], 'mpesa' => $this->today['mpesa']])" />
-        <x-stat :label="__('Games all time')" :value="$this->allTime['games']"
-            :hint="__('Cash :cash · M-Pesa :mpesa', ['cash' => $this->allTime['cash'], 'mpesa' => $this->allTime['mpesa']])" />
-        <x-stat :label="__('Failed / expired')" :value="$this->allTime['failed'].' / '.$this->allTime['expired']" :hint="__('All time')" />
-        <x-stat :label="__('Typical sync delay (7 days)')" :value="\App\Support\Reporting::duration($this->syncDelay['median'])"
-            :hint="__('Worst :max · :count uploads', ['max' => \App\Support\Reporting::duration($this->syncDelay['max']), 'count' => $this->syncDelay['count']])" />
+    <div class="grid gap-5 xl:grid-cols-12">
+        <x-card :title="__('Games, last 14 days')" :delay="60" class="xl:col-span-8">
+            <x-chart.line :labels="$daily['labels']" height="h-60" :series="[
+                ['name' => __('Cash'), 'color' => 'var(--chart-cash)', 'values' => $daily['cash']],
+                ['name' => __('M-Pesa'), 'color' => 'var(--chart-mpesa)', 'values' => $daily['mpesa']],
+            ]" />
+        </x-card>
+
+        <x-card :title="__('Payment split')" :subtitle="__('All time')" :delay="120" class="xl:col-span-4">
+            <x-chart.donut :segments="[
+                ['label' => __('Cash'), 'value' => $all['cash'], 'color' => 'var(--chart-cash)'],
+                ['label' => __('M-Pesa'), 'value' => $all['mpesa'], 'color' => 'var(--chart-mpesa)'],
+            ]">
+                <span class="text-3xl font-bold tracking-tight tabular-nums">{{ number_format($all['games']) }}</span>
+                <span class="text-xs text-zinc-500">{{ __('games') }}</span>
+            </x-chart.donut>
+        </x-card>
     </div>
 
-    <div class="overflow-x-auto">
-        <flux:heading size="lg" class="mb-2">{{ __('People') }}</flux:heading>
-        <flux:table>
-            <flux:table.columns>
-                <flux:table.column>{{ __('Name') }}</flux:table.column>
-                <flux:table.column>{{ __('Email') }}</flux:table.column>
-                <flux:table.column>{{ __('Role') }}</flux:table.column>
-                <flux:table.column>{{ __('Status') }}</flux:table.column>
-                <flux:table.column></flux:table.column>
-            </flux:table.columns>
-            <flux:table.rows>
-                @foreach ($this->memberships as $membership)
-                    <flux:table.row :key="'membership-'.$membership->id">
-                        <flux:table.cell>{{ $membership->user->name }}</flux:table.cell>
-                        <flux:table.cell>{{ $membership->user->email }}</flux:table.cell>
-                        <flux:table.cell>{{ $membership->role->label() }}</flux:table.cell>
-                        <flux:table.cell>{{ $membership->is_active ? __('Active') : __('Deactivated') }}</flux:table.cell>
-                        <flux:table.cell>
-                            @if ($membership->role->isDirector() && ! $membership->user->is_system_admin)
-                                <flux:button size="sm" variant="ghost" icon="key" wire:click="startPassword({{ $membership->id }})">{{ __('Set password') }}</flux:button>
-                            @endif
-                        </flux:table.cell>
-                    </flux:table.row>
-                @endforeach
-            </flux:table.rows>
-        </flux:table>
-    </div>
+    <x-card :title="__('People')" :subtitle="__('Directors run the institution; attendants start games in the app')" :delay="60" flush>
+        <div class="overflow-x-auto px-2 pb-3 sm:px-4">
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Name') }}</flux:table.column>
+                    <flux:table.column>{{ __('Email') }}</flux:table.column>
+                    <flux:table.column>{{ __('Role') }}</flux:table.column>
+                    <flux:table.column>{{ __('Status') }}</flux:table.column>
+                    <flux:table.column></flux:table.column>
+                </flux:table.columns>
+                <flux:table.rows>
+                    @foreach ($this->memberships as $membership)
+                        <flux:table.row :key="'membership-'.$membership->id">
+                            <flux:table.cell><span class="flex items-center gap-3 font-medium"><x-avatar :name="$membership->user->name" class="size-8" />{{ $membership->user->name }}</span></flux:table.cell>
+                            <flux:table.cell class="text-zinc-500">{{ $membership->user->email }}</flux:table.cell>
+                            <flux:table.cell><x-chip :tone="$membership->role->isDirector() ? 'cyan' : 'zinc'" :dot="false">{{ $membership->role->label() }}</x-chip></flux:table.cell>
+                            <flux:table.cell><x-chip :tone="$membership->is_active ? 'green' : 'zinc'">{{ $membership->is_active ? __('Active') : __('Deactivated') }}</x-chip></flux:table.cell>
+                            <flux:table.cell>
+                                @if ($membership->role->isDirector() && ! $membership->user->is_system_admin)
+                                    <flux:button size="sm" variant="ghost" icon="key" wire:click="startPassword({{ $membership->id }})">{{ __('Set password') }}</flux:button>
+                                @endif
+                            </flux:table.cell>
+                        </flux:table.row>
+                    @endforeach
+                </flux:table.rows>
+            </flux:table>
+        </div>
+    </x-card>
 
+    <x-card :title="__('Latest games')" :delay="60" flush>
+        <x-games-table :records="$this->recentGames" />
+    </x-card>
+
+    <x-card :title="__('Latest shifts')" :delay="60" flush>
+        <div class="overflow-x-auto px-2 pb-3 sm:px-4">
+            <flux:table>
+                <flux:table.columns>
+                    <flux:table.column>{{ __('Started') }}</flux:table.column>
+                    <flux:table.column>{{ __('Ended') }}</flux:table.column>
+                    <flux:table.column>{{ __('Attendant') }}</flux:table.column>
+                    <flux:table.column>{{ __('Cash') }}</flux:table.column>
+                    <flux:table.column>{{ __('M-Pesa') }}</flux:table.column>
+                </flux:table.columns>
+                <flux:table.rows>
+                    @foreach ($this->recentShifts as $shift)
+                        <flux:table.row :key="'shift-'.$shift->id">
+                            <flux:table.cell class="whitespace-nowrap tabular-nums">{{ \App\Support\Reporting::dateTime($shift->start_time) }}</flux:table.cell>
+                            <flux:table.cell class="whitespace-nowrap tabular-nums">{{ \App\Support\Reporting::dateTime($shift->end_time) }}</flux:table.cell>
+                            <flux:table.cell><span class="flex items-center gap-3 font-medium"><x-avatar :name="$shift->attendant->name" class="size-8" />{{ $shift->attendant->name }}</span></flux:table.cell>
+                            <flux:table.cell><x-chip tone="green" :dot="false">{{ $shift->total_cash }}</x-chip></flux:table.cell>
+                            <flux:table.cell><x-chip tone="blue" :dot="false">{{ $shift->total_mpesa }}</x-chip></flux:table.cell>
+                        </flux:table.row>
+                    @endforeach
+                </flux:table.rows>
+            </flux:table>
+            @if ($this->recentShifts->isEmpty())
+                <p class="py-8 text-center text-sm text-zinc-400">{{ __('No shifts yet.') }}</p>
+            @endif
+        </div>
+    </x-card>
     <flux:modal wire:model.self="showPassword" class="w-full max-w-lg">
         <form wire:submit="setPassword" class="space-y-5">
             <div>
