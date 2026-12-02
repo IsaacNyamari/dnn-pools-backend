@@ -90,8 +90,10 @@ main() {
     fi
 
     # Untracked files are fine: git refuses the pull itself if one is in the way.
-    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-        git status --short --untracked-files=no
+    # public/.htaccess is also fine: cPanel adds its PHP-version lines to it, and git
+    # keeps that edit through a pull unless the new commits change the file themselves.
+    if [ -n "$(git status --porcelain --untracked-files=no -- . ':(exclude)public/.htaccess')" ]; then
+        git status --short --untracked-files=no -- . ':(exclude)public/.htaccess'
         finish failed "Files were changed on the server. Nothing was changed."
     fi
 
