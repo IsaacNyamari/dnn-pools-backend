@@ -48,7 +48,7 @@ test('the new table shows the line to paste into the controller', function () {
     $page = tables_page()->set('tableId', 'T01')->call('create');
     $key = PoolTable::sole()->pairing_key;
 
-    $page->assertSee("setpairkey {$key}", false);
+    $page->assertSee("settable T01 {$key}", false);
 });
 
 test('the key is not in the page until asked for, and showing it is audited', function () {
@@ -57,7 +57,7 @@ test('the key is not in the page until asked for, and showing it is audited', fu
     $page = tables_page()->assertDontSee($table->pairing_key)->assertSet('revealId', null);
     expect(AuditLog::count())->toBe(0);
 
-    $page->call('reveal', $table->id)->assertSee("setpairkey {$table->pairing_key}", false);
+    $page->call('reveal', $table->id)->assertSee("settable T01 {$table->pairing_key}", false);
     expect(AuditLog::where('action', 'PAIRING_KEY_SHOWN')->sole()->table_id)->toBe('T01');
 
     $page->call('hide')->assertDontSee($table->pairing_key);

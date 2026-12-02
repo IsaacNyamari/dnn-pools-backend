@@ -15,7 +15,7 @@ new #[Title('Tables')] class extends Component {
 
     public string $tableId = '';
 
-    /** The table whose "setpairkey" line is on screen. Only its id is kept in the page, never the key. */
+    /** The table whose "settable" line is on screen. Only its id is kept in the page, never the key. */
     #[Locked]
     public ?int $revealId = null;
 
@@ -102,7 +102,7 @@ new #[Title('Tables')] class extends Component {
 }; ?>
 
 <div class="flex flex-col gap-5">
-    <x-page-header :eyebrow="$this->institution->name" :title="__('Tables')" :subtitle="__('Add each table here. The server makes its pairing key; the controller is given it once over USB. After that attendants pair from the app without touching the controller.')" icon="key" />
+    <x-page-header :eyebrow="$this->institution->name" :title="__('Tables')" :subtitle="__('Add each table here. The server makes its pairing key; the controller is given its id and key once over USB. After that attendants pick the table in the app and pair it without touching the controller.')" icon="key" />
 
     <x-card :delay="60">
         <form wire:submit="create" class="flex flex-col gap-4 sm:flex-row sm:items-end" data-test="add-table-form">
@@ -142,9 +142,9 @@ new #[Title('Tables')] class extends Component {
                                 <flux:table.cell colspan="4">
                                     <div class="flex flex-col gap-2 py-2">
                                         <p class="text-sm text-zinc-500">
-                                            {{ __('Connect the controller by USB, open its serial monitor (115200 baud) and paste this line once. It prints "PAIRKEY SET".') }}
+                                            {{ __('Connect the controller by USB, open its serial monitor (115200 baud) and paste this line once. The controller stores its table id and key, restarts, and then advertises as POOLTABLE-:id.', ['id' => $table->table_id]) }}
                                         </p>
-                                        <flux:input readonly copyable value="setpairkey {{ $table->pairing_key }}" class="font-mono text-xs" />
+                                        <flux:input readonly copyable value="settable {{ $table->table_id }} {{ $table->pairing_key }}" class="font-mono text-xs" />
                                         <div>
                                             <flux:button size="sm" variant="ghost" wire:click="hide">{{ __('Hide') }}</flux:button>
                                         </div>

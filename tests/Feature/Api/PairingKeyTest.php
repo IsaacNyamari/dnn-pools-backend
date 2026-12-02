@@ -116,3 +116,41 @@ test('the app key is required like for every API call', function () {
     with_token($this->token)->withHeader('X-App-Key', 'the-real-key')->getJson(pairing_key_url($this->team->id))
         ->assertOk();
 });
+
+test('the app lists the tables of its institution to choose from, without any key', function () {
+    PoolTable::create(['institution_id' => $this->team->id, 'table_id' => 'A2', 'pairing_key' => null]);
+    $foreign = institution();
+    PoolTable::create(['institution_id' => $foreign->id, 'table_id' => 'ZZ', 'pairing_key' => PAIRING_KEY]);
+
+    with_token($this->token)->getJson("/api/v1/tables/pairable?institution_id={$this->team->id}")
+        ->assertOk()
+        ->assertExactJson(['tables' => [
+            ['table_id' => 'A2', 'name' => 'POOLTABLE-A2', 'key_ready' => false],
+            ['table_id' => 'T01', 'name' => 'POOLTABLE-T01', 'key_ready' => true],
+        ]])
+        ->assertDontSee(PAIRING_KEY);
+
+    expect(AuditLog::count())->toBe(0);
+});
+
+test('the table list needs membership and an institution id', function () {
+    $foreign = attendant(institution());
+
+    with_token(token_for($foreign))->getJson("/api/v1/tables/pairable?institution_id={$this->team->id}")
+        ->assertForbidden()->assertJsonPath('code', 'forbidden_institution');
+    with_token($this->token)->getJson('/api/v1/tables/pairable')
+        ->assertStatus(422)->assertJsonValidationErrors(['institution_id']);
+});
+
+test('the table list needs a sign-in', function () {
+    app('auth')->forgetGuards();
+
+    $this->getJson("/api/v1/tables/pairable?institution_id={$this->team->id}")->assertUnauthorized();
+});
+
+test('a table called "pairable" cannot be confused with the list route', function () {
+    PoolTable::create(['institution_id' => $this->team->id, 'table_id' => 'pairable', 'pairing_key' => PAIRING_KEY]);
+
+    with_token($this->token)->getJson("/api/v1/tables/pairable/pairing-key?institution_id={$this->team->id}")
+        ->assertOk()->assertJsonPath('table_id', 'pairable');
+});

@@ -20,6 +20,7 @@ Route::prefix('v1')->name('api.v1.')->middleware(EnsureAppKey::class)->group(fun
         Route::post('auth/logout', [AuthController::class, 'logout'])->name('auth.logout');
         Route::post('game-records', [GameRecordController::class, 'store'])->name('game-records.store');
         Route::post('shifts', [ShiftController::class, 'store'])->name('shifts.store');
+        Route::get('tables/pairable', [PairingKeyController::class, 'index'])->name('tables.pairable');
         Route::get('tables/{table_id}/pairing-key', [PairingKeyController::class, 'show'])
             ->where('table_id', '[A-Za-z0-9_-]{1,8}')
             ->name('tables.pairing-key');
