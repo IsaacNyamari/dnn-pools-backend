@@ -8,6 +8,11 @@
 set -e
 cd "$(dirname "$0")/.."
 
+# Files made by the deploy must be readable by the web server (a 0600 file is a 403 and an
+# unstyled site). umask covers new files; the chmod fixes ones the checkout already made.
+umask 022
+chmod -R u=rwX,go=rX public
+
 # cPanel may run deployments without HOME, which Composer needs.
 if [ -z "$HOME" ]; then
     HOME=$(cd ~ && pwd)
