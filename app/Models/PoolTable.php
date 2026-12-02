@@ -29,6 +29,15 @@ class PoolTable extends Model
     protected $hidden = ['pairing_key'];
 
     /**
+     * A fresh pairing key: 32 random bytes as 64 lowercase hex characters. The server makes it when a
+     * table is added, and the controller is given it once over USB (`setpairkey`).
+     */
+    public static function generatePairingKey(): string
+    {
+        return bin2hex(random_bytes(32));
+    }
+
+    /**
      * @return BelongsTo<Team, $this>
      */
     public function institution(): BelongsTo

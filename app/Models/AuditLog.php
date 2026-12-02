@@ -19,7 +19,13 @@ class AuditLog extends Model
 {
     public const PAIRING_KEY_READ = 'PAIRING_KEY_READ';
 
+    /** A table was added and its key made. */
     public const PAIRING_KEY_REGISTERED = 'PAIRING_KEY_REGISTERED';
+
+    /** A director opened the "setpairkey" line on the dashboard. */
+    public const PAIRING_KEY_SHOWN = 'PAIRING_KEY_SHOWN';
+
+    public const PAIRING_KEY_REGENERATED = 'PAIRING_KEY_REGENERATED';
 
     public const PAIRING_KEY_REMOVED = 'PAIRING_KEY_REMOVED';
 
