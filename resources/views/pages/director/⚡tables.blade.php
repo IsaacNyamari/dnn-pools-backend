@@ -4,7 +4,7 @@ use App\Livewire\Concerns\InteractsWithInstitution;
 use App\Models\AuditLog;
 use App\Models\PoolTable;
 use Flux\Flux;
-use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
@@ -15,9 +15,12 @@ new #[Title('Tables')] class extends Component {
 
     public string $tableId = '';
 
-    /** The table whose "settable" line is on screen. Only its id is kept in the page, never the key. */
+    /** The tables whose "settable" line is on screen. Only their ids are kept in the page, never a key. */
     #[Locked]
-    public ?int $revealId = null;
+    public array $revealIds = [];
+
+    /** Most tables one "Add" may create (a venue rarely has more). */
+    private const MAX_PER_ADD = 50;
 
     #[Computed]
     public function tables()
@@ -25,48 +28,73 @@ new #[Title('Tables')] class extends Component {
         return $this->institution->poolTables()->orderBy('table_id')->get();
     }
 
-    /** Add a table: the server makes its pairing key, so nobody has to invent or type one. */
+    /**
+     * Add one or more tables: ids separated by commas, spaces or new lines ("T01, T02, T03"). The
+     * server makes each table's pairing key, so nobody has to invent or type one. All or none.
+     */
     public function create(): void
     {
-        $this->tableId = trim($this->tableId);
+        $ids = collect(preg_split('/[\s,;]+/', trim($this->tableId), -1, PREG_SPLIT_NO_EMPTY))->unique()->values();
 
-        $this->validate([
-            'tableId' => [
-                'required',
-                'regex:'.PoolTable::TABLE_ID_PATTERN,
-                Rule::unique('pool_tables', 'table_id')->where('institution_id', $this->institution->id),
-            ],
-        ], [
-            'tableId.regex' => __('Use 1 to 8 letters, digits, "_" or "-", as in POOLTABLE-<id>.'),
-            'tableId.unique' => __('This table already exists. Use "Show key" or "New key" on its row.'),
-        ]);
+        if ($ids->isEmpty()) {
+            $this->addError('tableId', __('Enter at least one table id, for example T01.'));
 
-        $table = $this->institution->poolTables()->create([
-            'table_id' => $this->tableId,
-            'pairing_key' => PoolTable::generatePairingKey(),
-        ]);
+            return;
+        }
 
-        AuditLog::record(AuditLog::PAIRING_KEY_REGISTERED, $this->institution->id, auth()->id(), $table->table_id);
+        if ($ids->count() > self::MAX_PER_ADD) {
+            $this->addError('tableId', __('Add at most :max tables at a time.', ['max' => self::MAX_PER_ADD]));
 
+            return;
+        }
+
+        $invalid = $ids->reject(fn (string $id) => preg_match(PoolTable::TABLE_ID_PATTERN, $id) === 1);
+
+        if ($invalid->isNotEmpty()) {
+            $this->addError('tableId', __('Use 1 to 8 letters, digits, "_" or "-", as in POOLTABLE-<id>. Not valid: :ids', ['ids' => $invalid->implode(', ')]));
+
+            return;
+        }
+
+        $existing = $this->institution->poolTables()->whereIn('table_id', $ids)->pluck('table_id');
+
+        if ($existing->isNotEmpty()) {
+            $this->addError('tableId', __('Already added: :ids. Use "Show key" or "New key" on its row.', ['ids' => $existing->implode(', ')]));
+
+            return;
+        }
+
+        $created = DB::transaction(fn () => $ids->map(function (string $id) {
+            $table = $this->institution->poolTables()->create([
+                'table_id' => $id,
+                'pairing_key' => PoolTable::generatePairingKey(),
+            ]);
+
+            AuditLog::record(AuditLog::PAIRING_KEY_REGISTERED, $this->institution->id, auth()->id(), $table->table_id);
+
+            return $table;
+        }));
+
+        $this->resetErrorBag();
         $this->reset('tableId');
-        $this->revealId = $table->id;
+        $this->revealIds = $created->pluck('id')->all();
         unset($this->tables);
 
-        Flux::toast(variant: 'success', text: __('Table added. Give its key to the controller, as shown below.'));
+        Flux::toast(variant: 'success', text: trans_choice('{1} Table added. Give its line to the controller, as shown below.|[2,*] :count tables added. Give each its line, as shown below.', $created->count(), ['count' => $created->count()]));
     }
 
     /** Show the line to paste into the controller's serial console. */
     public function reveal(int $id): void
     {
         $table = $this->institution->poolTables()->findOrFail($id);
-        $this->revealId = $table->id;
+        $this->revealIds = [$table->id];
 
         AuditLog::record(AuditLog::PAIRING_KEY_SHOWN, $this->institution->id, auth()->id(), $table->table_id);
     }
 
     public function hide(): void
     {
-        $this->revealId = null;
+        $this->revealIds = [];
     }
 
     /** A new key: the controller must be given it again, and the old one stops working. */
@@ -78,7 +106,7 @@ new #[Title('Tables')] class extends Component {
 
         AuditLog::record(AuditLog::PAIRING_KEY_REGENERATED, $this->institution->id, auth()->id(), $table->table_id);
 
-        $this->revealId = $table->id;
+        $this->revealIds = [$table->id];
         unset($this->tables);
 
         Flux::toast(variant: 'success', text: __('New pairing key made. Give it to the controller.'));
@@ -92,9 +120,7 @@ new #[Title('Tables')] class extends Component {
 
         AuditLog::record(AuditLog::PAIRING_KEY_REMOVED, $this->institution->id, auth()->id(), $table->table_id);
 
-        if ($this->revealId === $id) {
-            $this->revealId = null;
-        }
+        $this->revealIds = array_values(array_diff($this->revealIds, [$id]));
         unset($this->tables);
 
         Flux::toast(variant: 'success', text: __('Table removed.'));
@@ -106,10 +132,10 @@ new #[Title('Tables')] class extends Component {
 
     <x-card :delay="60">
         <form wire:submit="create" class="flex flex-col gap-4 sm:flex-row sm:items-end" data-test="add-table-form">
-            <div class="sm:w-56">
-                <flux:input wire:model="tableId" :label="__('Table id')" placeholder="T01" maxlength="8" required autocomplete="off" :description="__('The id on the controller: POOLTABLE-<id>.')" />
+            <div class="sm:w-96">
+                <flux:input wire:model="tableId" :label="__('Table ids')" placeholder="T01, T02, T03" required autocomplete="off" :description="__('One or several, separated by commas or spaces. The id on a controller: POOLTABLE-<id>.')" />
             </div>
-            <flux:button type="submit" variant="primary" icon="plus">{{ __('Add table') }}</flux:button>
+            <flux:button type="submit" variant="primary" icon="plus">{{ __('Add tables') }}</flux:button>
         </form>
     </x-card>
 
@@ -137,7 +163,7 @@ new #[Title('Tables')] class extends Component {
                             </flux:table.cell>
                         </flux:table.row>
 
-                        @if ($this->revealId === $table->id && $table->pairing_key !== null)
+                        @if (in_array($table->id, $this->revealIds, true) && $table->pairing_key !== null)
                             <flux:table.row :key="'reveal-'.$table->id" data-test="key-reveal">
                                 <flux:table.cell colspan="4">
                                     <div class="flex flex-col gap-2 py-2">

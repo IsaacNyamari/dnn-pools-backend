@@ -54,7 +54,7 @@ test('the new table shows the line to paste into the controller', function () {
 test('the key is not in the page until asked for, and showing it is audited', function () {
     $table = PoolTable::create(['institution_id' => $this->team->id, 'table_id' => 'T01', 'pairing_key' => PoolTable::generatePairingKey()]);
 
-    $page = tables_page()->assertDontSee($table->pairing_key)->assertSet('revealId', null);
+    $page = tables_page()->assertDontSee($table->pairing_key)->assertSet('revealIds', []);
     expect(AuditLog::count())->toBe(0);
 
     $page->call('reveal', $table->id)->assertSee("settable T01 {$table->pairing_key}", false);
@@ -95,7 +95,6 @@ test('bad table ids and duplicates are refused and nothing is stored', function 
     expect(PoolTable::count())->toBe(1)->and(PoolTable::sole()->pairing_key)->toBe($before);
 })->with([
     'too long' => 'TOOLONGID',
-    'with a space' => 'T 1',
     'empty' => '',
     'already added' => 'T01',
 ]);
@@ -148,4 +147,61 @@ test('a director opens the page from the web', function () {
     $this->actingAs($this->director)
         ->get(route('institution.tables', ['current_team' => $this->team->slug]))
         ->assertOk()->assertSee('Add table');
+});
+
+test('several tables are added at once, each with its own key and line', function () {
+    $page = tables_page()->set('tableId', 'T01, T02 T03;T04
+T05')->call('create')->assertHasNoErrors();
+
+    $tables = PoolTable::orderBy('table_id')->get();
+    expect($tables->pluck('table_id')->all())->toBe(['T01', 'T02', 'T03', 'T04', 'T05'])
+        ->and($tables->pluck('pairing_key')->unique())->toHaveCount(5)
+        ->and(AuditLog::where('action', 'PAIRING_KEY_REGISTERED')->count())->toBe(5);
+
+    foreach ($tables as $table) {
+        $page->assertSee("settable {$table->table_id} {$table->pairing_key}", false);
+    }
+
+    with_token(token_for(attendant($this->team)))
+        ->getJson("/api/v1/tables/pairable?institution_id={$this->team->id}")
+        ->assertOk()->assertJsonCount(5, 'tables');
+});
+
+test('tables can be added one after another', function () {
+    tables_page()->set('tableId', 'T01')->call('create');
+    tables_page()->set('tableId', 'T02')->call('create');
+    tables_page()->set('tableId', 'T03, T04')->call('create')->assertHasNoErrors();
+
+    expect(PoolTable::count())->toBe(4);
+});
+
+test('a repeated id in one go is added once', function () {
+    tables_page()->set('tableId', 'T01, T01, T02')->call('create')->assertHasNoErrors();
+
+    expect(PoolTable::count())->toBe(2);
+});
+
+test('if any id is bad or already added, none are added', function (string $input, string $message) {
+    PoolTable::create(['institution_id' => $this->team->id, 'table_id' => 'T01', 'pairing_key' => PoolTable::generatePairingKey()]);
+
+    tables_page()->set('tableId', $input)->call('create')
+        ->assertHasErrors(['tableId'])
+        ->assertSee($message);
+
+    expect(PoolTable::count())->toBe(1);
+})->with([
+    'one bad id' => ['T02, bad id!, T03', 'id!'],
+    'one already added' => ['T02, T01, T03', 'Already added: T01'],
+    'too long' => ['T02, TOOLONGID', 'TOOLONGID'],
+]);
+
+test('at most 50 tables are added at a time', function () {
+    $ids = collect(range(1, 51))->map(fn (int $i) => 'A'.$i)->implode(', ');
+
+    tables_page()->set('tableId', $ids)->call('create')->assertHasErrors(['tableId']);
+    expect(PoolTable::count())->toBe(0);
+
+    $fifty = collect(range(1, 50))->map(fn (int $i) => 'A'.$i)->implode(', ');
+    tables_page()->set('tableId', $fifty)->call('create')->assertHasNoErrors();
+    expect(PoolTable::count())->toBe(50);
 });
