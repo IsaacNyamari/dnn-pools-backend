@@ -29,7 +29,7 @@ test('accounts created on the dashboards can sign in at once, with no email invo
     Notification::assertNothingSent();
 });
 
-test('an unverified address never blocks access', function () {
+test('an unverified address can use the app, but the web dashboard asks for verification', function () {
     $team = institution();
     $user = director($team);
     $user->forceFill(['email_verified_at' => null])->save();
@@ -38,5 +38,5 @@ test('an unverified address never blocks access', function () {
         ->assertOk();
 
     app('auth')->forgetGuards();
-    $this->actingAs($user)->get(route('dashboard', ['current_team' => $team->slug]))->assertOk();
+    $this->actingAs($user)->get(route('dashboard', ['current_team' => $team->slug]))->assertRedirect(route('verification.notice'));
 });
